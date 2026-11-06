@@ -44,6 +44,7 @@
   - **下載 .md 檔**：自動將擷取之圖片轉為 Base64（`data:image/...;base64,...`）一併內嵌於單一 Markdown 檔案中，方便獨立攜帶與分享。
   - **打包下載 ZIP**：保留 Markdown 相對路徑（`Pictures/檔名`）與實體圖片資料夾區隔，一併打包為 ZIP 檔案下載。
   - **本機歷史紀錄**：在 `localStorage` 保留最近 50 筆轉換紀錄，點選即可重新載入。
+  - **多語系支援 (i18n)**：支援繁體中文（`zh-TW`）與英文（`en`）即時切換，自動偵測瀏覽器語系並記憶使用者偏好。
 
 ---
 
@@ -90,6 +91,11 @@ word2md/
 │       └── logo.png                # 高解析度點陣圖標
 ├── src/                            # 核心原始程式碼 (Source Root)
 │   ├── index.js                    # 應用程式啟動入口
+│   ├── i18n/                       # 多語系國際化層 (i18n)
+│   │   ├── i18n.service.js         # 語系偵測、切換、參數插值與 DOM 綁定服務
+│   │   └── locales/                # 語系字典檔
+│   │       ├── zh-TW.js            # 繁體中文語系字典
+│   │       └── en.js               # 英文語系字典
 │   ├── config/                     # 設定常數層
 │   │   ├── app.config.js           # 支援副檔名、檔案大小限制
 │   │   └── storage.config.js       # LocalStorage 鍵值與歷史上限

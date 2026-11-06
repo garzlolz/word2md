@@ -4,6 +4,7 @@
 import { cleanNavigationNoise, preprocessNotionDom } from './notion-rules.js';
 import { convertTableNodeToGfm } from './table-converter.js';
 import { normalizeMarkdown } from '../../utils/format.util.js';
+import { t } from '../../i18n/i18n.service.js';
 
 // Base64 Data URL 轉為 Blob 物件
 export function dataUrlToBlob(dataurl) {
@@ -147,7 +148,7 @@ export function parseHtmlContent(htmlContent, localImagesMap = new Map(), option
         img.setAttribute('src', `Pictures/${matchedFileName}`);
       } else {
         // 缺漏圖片標記
-        const missingText = `[🖼️ 缺漏圖片: ${alt || baseName}](Pictures/${baseName})`;
+        const missingText = `[${t('parser.missingImage', { name: alt || baseName })}](Pictures/${baseName})`;
         const span = doc.createElement('span');
         span.textContent = missingText;
         img.replaceWith(span);

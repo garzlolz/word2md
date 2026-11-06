@@ -120,6 +120,15 @@ body {
 .header-actions {
   display: flex;
   align-items: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.lang-selector .lang-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--text-muted);
+  margin-right: -0.25rem;
 }
 
 .format-selector {

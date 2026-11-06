@@ -3,6 +3,7 @@
  * 支援 GFM 表格水平滾動容器、Task List、樣式渲染與圖片對照
  */
 import { escapeHtml } from './dom.util.js';
+import { t } from '../i18n/i18n.service.js';
 
 export function renderMarkdownPreview(markdown, images = []) {
   if (!markdown) return '';
@@ -30,8 +31,8 @@ export function renderMarkdownPreview(markdown, images = []) {
       .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
       .replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/g, '<u>$1</u>')
       .replace(/&lt;span style="(.*?)"&gt;(.*?)&lt;\/span&gt;/g, '<span style="$1">$2</span>')
-      // 缺漏圖片標記高亮
-      .replace(/\[🖼️ 缺漏圖片: (.*?)\]\((.*?)\)/g, '<span class="missing-image-badge" title="$2">🖼️ 缺漏圖片: $1</span>')
+      // 缺漏圖片標記高亮 (相容中英文標記)
+      .replace(/\[🖼️ (?:缺漏圖片|Missing Image): (.*?)\]\((.*?)\)/g, (_, name, path) => `<span class="missing-image-badge" title="${path}">${t('preview.missingImageBadge', { name })}</span>`)
       // Markdown 圖片解析
       .replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, src) => {
         const trimmedSrc = src.trim();
@@ -47,7 +48,7 @@ export function renderMarkdownPreview(markdown, images = []) {
         if (objectUrl) {
           return `<div class="preview-image-wrapper"><img src="${objectUrl}" alt="${alt}" loading="lazy"><span class="preview-image-caption">${alt || fileName}</span></div>`;
         }
-        return `<span class="missing-image-badge" title="${src}">🖼️ 圖片: ${alt || src}</span>`;
+        return `<span class="missing-image-badge" title="${src}">${t('preview.imageBadge', { name: alt || src })}</span>`;
       })
       // 粗體 / 斜體 / 刪除線 / 程式碼 / 連結
       .replace(/(\*\*|__)(.*?)\1/g, '<strong>$2</strong>')

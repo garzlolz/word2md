@@ -1,6 +1,7 @@
 /**
  * format.util.js - 格式化共用工具純函數
  */
+import { I18nService } from '../i18n/i18n.service.js';
 
 /**
  * 將 byte 轉為易讀的人類可讀格式 (KB, MB, GB)
@@ -21,7 +22,8 @@ export function formatFileSize(bytes) {
  * @returns {string}
  */
 export function formatTimestamp(date = new Date()) {
-  return date.toLocaleString('zh-TW', { hour12: false });
+  const locale = I18nService.getLocale() || 'zh-TW';
+  return date.toLocaleString(locale, { hour12: false });
 }
 
 /**

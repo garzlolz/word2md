@@ -9,6 +9,7 @@
  * 5. 透過 normalizeMarkdown 進行空行標準化
  */
 import { normalizeMarkdown } from '../../utils/format.util.js';
+import { t } from '../../i18n/i18n.service.js';
 
 /**
  * 統計數值陣列的眾數 (最頻繁出現的數值，取小數點一位四捨五入)
@@ -470,7 +471,7 @@ export async function parsePdf(arrayBuffer, options = {}) {
 
   // 驗證 PDF 魔法數字 (Magic Number: %PDF -> 0x25, 0x50, 0x44, 0x46)
   if (dataInput.length < 4) {
-    throw new Error('檔案內容為空或長度過短，非有效 PDF 文件。');
+    throw new Error(t('errors.pdfEmpty'));
   }
 
   const isPdfHeader = dataInput[0] === 0x25 && dataInput[1] === 0x50 && dataInput[2] === 0x44 && dataInput[3] === 0x46;
@@ -485,15 +486,15 @@ export async function parsePdf(arrayBuffer, options = {}) {
     } catch (_) {}
 
     if (snippet.includes('<docdata>') || snippet.includes("can't open this") || snippet.includes('service is busy')) {
-      throw new Error('此檔案並非真正的 PDF，而是雲端服務（如 Office 365 / SharePoint / OneDrive）下載失敗時傳回的 XML 錯誤通知（伺服器忙碌），請重新由雲端下載此檔案。');
+      throw new Error(t('errors.pdfCloudBusyXml'));
     }
     if (snippet.trim().startsWith('<!DOCTYPE html') || snippet.trim().startsWith('<html') || snippet.includes('<head>') || snippet.includes('<body>')) {
-      throw new Error('此檔案內容為 HTML 網頁（可能為雲端驗證頁或失敗頁面），並非標準 PDF 文件。');
+      throw new Error(t('errors.pdfInvalidHtml'));
     }
     if (snippet.trim().startsWith('<?xml') || snippet.trim().startsWith('<')) {
-      throw new Error('此檔案內容為 XML 資料，並非標準 PDF 文件。');
+      throw new Error(t('errors.pdfInvalidXml'));
     }
-    throw new Error('此檔案開頭缺少 PDF 標記 (%PDF)，可能已損毀或未完整下載。');
+    throw new Error(t('errors.pdfCorrupted'));
   }
 
   const loadingTask = pdfjs.getDocument({
@@ -509,10 +510,10 @@ export async function parsePdf(arrayBuffer, options = {}) {
     pdfDoc = await loadingTask.promise;
   } catch (err) {
     if (err?.name === 'PasswordException') {
-      throw new Error('此 PDF 檔案已設定密碼保護，目前暫不支援加密文件的轉換。');
+      throw new Error(t('errors.pdfPassword'));
     }
     if (err?.name === 'InvalidPDFException') {
-      throw new Error('PDF 檔案結構損壞或無效，無法順利解析。');
+      throw new Error(t('errors.pdfStructureCorrupted'));
     }
     throw err;
   }

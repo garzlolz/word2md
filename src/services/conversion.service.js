@@ -9,6 +9,7 @@ import { parseOdtXml } from '../domain/odt/odt-parser.js';
 import { parseHtmlContent } from '../domain/html/html-parser.js';
 import { parseDocx } from '../domain/docx/docx-parser.js';
 import { parsePdf } from '../domain/pdf/pdf-parser.js';
+import { t } from '../i18n/i18n.service.js';
 
 export class ConversionService {
   /**
@@ -17,18 +18,18 @@ export class ConversionService {
    */
   static validateFile(file) {
     if (!file) {
-      throw new Error('未提供任何檔案');
+      throw new Error(t('errors.noFile'));
     }
 
     const lowerName = file.name.toLowerCase();
     const isSupported = APP_CONFIG.SUPPORTED_EXTENSIONS.some(ext => lowerName.endsWith(ext));
 
     if (!isSupported) {
-      throw new Error(`不支援的檔案格式！僅支援：${APP_CONFIG.SUPPORTED_EXTENSIONS.join(', ')}`);
+      throw new Error(t('errors.unsupportedFormat', { formats: APP_CONFIG.SUPPORTED_EXTENSIONS.join(', ') }));
     }
 
     if (file.size > APP_CONFIG.MAX_FILE_SIZE_BYTES) {
-      throw new Error(`檔案大小超出限制 (最大支援 50MB)`);
+      throw new Error(t('errors.fileTooLarge'));
     }
   }
 
@@ -139,7 +140,7 @@ export class ConversionService {
     }
 
     if (!mainHtmlEntry) {
-      throw new Error('ZIP 檔案內未找到任何 .html 網頁文件！');
+      throw new Error(t('errors.noHtmlInZip'));
     }
 
     const htmlContent = await mainHtmlEntry.async('string');

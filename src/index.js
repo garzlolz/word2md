@@ -8,9 +8,20 @@ import { HistoryComponent } from './components/history.component.js';
 import { UploaderComponent } from './components/uploader.component.js';
 import { ConversionService } from './services/conversion.service.js';
 import { StorageService } from './services/storage.service.js';
+import { I18nService, t } from './i18n/i18n.service.js';
 
 class App {
   constructor() {
+    // 初始化多語系
+    const initialLocale = I18nService.init();
+    this.langSelect = document.getElementById('lang-select');
+    if (this.langSelect) {
+      this.langSelect.value = initialLocale;
+      this.langSelect.addEventListener('change', (e) => {
+        I18nService.setLocale(e.target.value);
+      });
+    }
+
     this.toast = new ToastComponent();
 
     this.preview = new PreviewComponent({
@@ -24,6 +35,12 @@ class App {
 
     this.uploader = new UploaderComponent({
       onFileSelected: (file) => this.handleConvert(file)
+    });
+
+    // 訂閱語系切換事件以同步動態元件
+    I18nService.onChange(() => {
+      this.preview.refreshLocale();
+      this.history.render();
     });
   }
 
@@ -44,11 +61,11 @@ class App {
       // 渲染至介面
       this.preview.renderResult(result);
       this.history.render();
-      this.toast.success(`轉換成功！共擷取 ${result.images.length} 張圖片`);
+      this.toast.success(t('toast.convertSuccess', { count: result.images.length }));
     } catch (err) {
       console.error('文件轉換失敗：', err);
       this.preview.showError(err.message, file?.name);
-      this.toast.error(`轉換失敗：${err.message}`);
+      this.toast.error(t('toast.convertError', { message: err.message }));
     }
   }
 
@@ -59,7 +76,7 @@ class App {
       markdown: item.markdown,
       images: []
     });
-    this.toast.success(`已載入「${item.fileName}」歷史紀錄`);
+    this.toast.success(t('history.loadedToast', { name: item.fileName }));
   }
 }
 

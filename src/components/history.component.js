@@ -2,6 +2,7 @@
  * history.component.js - 轉換歷程列表與管理元件
  */
 import { StorageService } from '../services/storage.service.js';
+import { t } from '../i18n/i18n.service.js';
 
 export class HistoryComponent {
   constructor({ onSelectHistory, onToast }) {
@@ -16,10 +17,10 @@ export class HistoryComponent {
 
   bindEvents() {
     this.btnCleanHistory?.addEventListener('click', () => {
-      if (confirm('確定要清空所有的歷史轉換紀錄嗎？')) {
+      if (confirm(t('history.confirmClear'))) {
         StorageService.clear();
         this.render();
-        this.onToast?.('已清空歷史紀錄');
+        this.onToast?.(t('history.clearedToast'));
       }
     });
   }
@@ -32,7 +33,7 @@ export class HistoryComponent {
       this.historyList.innerHTML = `
         <div class="empty-history">
           <i data-lucide="inbox"></i>
-          <p>尚無轉換記錄</p>
+          <p data-i18n="history.empty">${t('history.empty')}</p>
         </div>`;
       if (this.btnCleanHistory) this.btnCleanHistory.style.display = 'none';
       if (typeof lucide !== 'undefined') lucide.createIcons();
@@ -48,7 +49,7 @@ export class HistoryComponent {
         </div>
         <div class="history-item-info">
           <div class="history-item-name" title="${item.fileName}">${item.fileName}</div>
-          <div class="history-item-meta">${item.timestamp} · ${item.imageCount || 0} 張圖片</div>
+          <div class="history-item-meta">${item.timestamp} · ${t('history.imageCountMeta', { count: item.imageCount || 0 })}</div>
         </div>
       </div>
     `).join('');

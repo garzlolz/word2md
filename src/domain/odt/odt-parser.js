@@ -5,6 +5,7 @@
 import { escapeMarkdown } from '../../utils/dom.util.js';
 import { normalizeMarkdown } from '../../utils/format.util.js';
 import { parseOdtStyles, resolveTocLevel, applyParagraphColor, isMeaningfulColor } from './odt-styles.js';
+import { t } from '../../i18n/i18n.service.js';
 
 function isInsideHeader(node) {
   let parent = node.parentNode;
@@ -270,7 +271,7 @@ function convertElement(node, styles, imageMap, listState = { level: 0, ordered:
 
           if (childTag === 'text:index-title') {
             const titleP = child.getElementsByTagName('text:p')[0];
-            const titleText = titleP ? convertChildren(titleP, styles, imageMap).replace(/\t+/g, ' ').trim() : '目錄';
+            const titleText = titleP ? convertChildren(titleP, styles, imageMap).replace(/\t+/g, ' ').trim() : t('parser.tocDefaultTitle');
             tocMarkdown += `## ${titleText}\n\n`;
           } else if (childTag === 'text:p') {
             const pStyleName = child.getAttribute('text:style-name');

@@ -3,6 +3,7 @@
  * 依賴全域 JSZip (CDN)
  */
 import { APP_CONFIG } from '../config/app.config.js';
+import { t } from '../i18n/i18n.service.js';
 
 export class ZipService {
   /**
@@ -12,7 +13,7 @@ export class ZipService {
    */
   static async load(file) {
     if (typeof JSZip === 'undefined') {
-      throw new Error('JSZip 程式庫未載入，請確認網路連線或 CDN 設定。');
+      throw new Error(t('errors.jszipNotLoaded'));
     }
     return await JSZip.loadAsync(file);
   }
@@ -26,7 +27,7 @@ export class ZipService {
   static async readText(zip, relativePath) {
     const entry = zip.file(relativePath);
     if (!entry) {
-      throw new Error(`ZIP 檔案中找不到路徑：${relativePath}`);
+      throw new Error(t('errors.zipEntryNotFound', { path: relativePath }));
     }
     return await entry.async('string');
   }
@@ -40,7 +41,7 @@ export class ZipService {
   static async readBlob(zip, relativePath) {
     const entry = zip.file(relativePath);
     if (!entry) {
-      throw new Error(`ZIP 檔案中找不到路徑：${relativePath}`);
+      throw new Error(t('errors.zipEntryNotFound', { path: relativePath }));
     }
     return await entry.async('blob');
   }
@@ -53,7 +54,7 @@ export class ZipService {
    */
   static async downloadZipPackage(baseName, markdown, images = []) {
     if (typeof JSZip === 'undefined') {
-      throw new Error('JSZip 程式庫未載入');
+      throw new Error(t('errors.jszipNotLoaded'));
     }
 
     const zip = new JSZip();

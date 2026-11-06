@@ -4,6 +4,7 @@
 import { renderMarkdownPreview } from '../utils/markdown-render.util.js';
 import { embedImagesAsBase64 } from '../utils/format.util.js';
 import { ZipService } from '../services/zip.service.js';
+import { t } from '../i18n/i18n.service.js';
 
 export class PreviewComponent {
   constructor({ onToast }) {
@@ -25,6 +26,7 @@ export class PreviewComponent {
 
     this.onToast = onToast;
     this.currentData = null;
+    this.lastErrorInfo = null;
 
     this.bindEvents();
   }
@@ -52,9 +54,9 @@ export class PreviewComponent {
       if (!this.currentData?.markdown) return;
       try {
         await navigator.clipboard.writeText(this.currentData.markdown);
-        this.onToast?.('已複製 Markdown 內容至剪貼簿！');
+        this.onToast?.(t('toast.copySuccess'));
       } catch (err) {
-        this.onToast?.('複製失敗，請手動選取複製', true);
+        this.onToast?.(t('toast.copyError'), true);
       }
     });
 
@@ -62,15 +64,15 @@ export class PreviewComponent {
     this.btnDownloadZip?.addEventListener('click', async () => {
       if (!this.currentData?.markdown) return;
       try {
-        this.onToast?.('正在封裝下載 ZIP 包...');
+        this.onToast?.(t('toast.zipPackaging'));
         await ZipService.downloadZipPackage(
           this.currentData.baseName,
           this.currentData.markdown,
           this.currentData.images || []
         );
-        this.onToast?.('ZIP 檔案下載成功！');
+        this.onToast?.(t('toast.zipSuccess'));
       } catch (err) {
-        this.onToast?.(`封裝下載失敗：${err.message}`, true);
+        this.onToast?.(t('toast.zipError', { message: err.message }), true);
       }
     });
 
@@ -83,11 +85,11 @@ export class PreviewComponent {
         const blob = new Blob([embeddedMarkdown], { type: 'text/markdown;charset=utf-8' });
         ZipService.saveBlob(blob, `${this.currentData.baseName}.md`);
         const msg = images.length > 0
-          ? `Markdown 檔案（已內嵌 ${images.length} 張 Base64 圖片）下載成功！`
-          : 'Markdown 檔案下載成功！';
+          ? t('toast.mdEmbeddedSuccess', { count: images.length })
+          : t('toast.mdSuccess');
         this.onToast?.(msg);
       } catch (err) {
-        this.onToast?.(`下載失敗：${err.message}`, true);
+        this.onToast?.(t('toast.mdError', { message: err.message }), true);
       }
     });
   }
@@ -111,13 +113,14 @@ export class PreviewComponent {
 
   renderResult(data) {
     this.currentData = data;
+    this.lastErrorInfo = null;
     this.hideLoading();
     this.welcomeScreen.style.display = 'none';
     if (this.errorScreen) this.errorScreen.style.display = 'none';
 
     // 資訊欄更新
     if (this.infoPath) this.infoPath.textContent = `${data.baseName}.md`;
-    if (this.infoImages) this.infoImages.textContent = `${data.images?.length || 0} 張`;
+    if (this.infoImages) this.infoImages.textContent = t('preview.statImageUnit', { count: data.images?.length || 0 });
     if (this.outputInfoBar) this.outputInfoBar.style.display = 'flex';
 
     // 啟用操作按鈕
@@ -143,6 +146,28 @@ export class PreviewComponent {
     }
   }
 
+  /**
+   * 語系切換時即時更新動態數值與預覽內容
+   */
+  refreshLocale() {
+    if (this.currentData && this.outputInfoBar?.style.display !== 'none') {
+      if (this.infoImages) {
+        this.infoImages.textContent = t('preview.statImageUnit', { count: this.currentData.images?.length || 0 });
+      }
+      if (this.markdownRendered) {
+        this.markdownRendered.innerHTML = renderMarkdownPreview(this.currentData.markdown, this.currentData.images || []);
+      }
+    }
+    if (this.lastErrorInfo && this.errorScreen?.style.display !== 'none') {
+      const titleEl = document.getElementById('error-title');
+      if (titleEl) {
+        titleEl.textContent = this.lastErrorInfo.fileName
+          ? t('preview.errorTitleFile', { name: this.lastErrorInfo.fileName })
+          : t('preview.errorTitleDefault');
+      }
+    }
+  }
+
   showWelcome() {
     this.hideLoading();
     this.welcomeScreen.style.display = 'flex';
@@ -153,6 +178,7 @@ export class PreviewComponent {
   }
 
   showError(message, fileName = '') {
+    this.lastErrorInfo = { message, fileName };
     this.hideLoading();
     this.welcomeScreen.style.display = 'none';
     this.outputInfoBar.style.display = 'none';
@@ -167,11 +193,13 @@ export class PreviewComponent {
       this.errorScreen.style.display = 'flex';
       const msgEl = document.getElementById('error-message');
       if (msgEl) {
-        msgEl.textContent = message || '轉換過程發生錯誤，請檢查檔案格式是否正確。';
+        msgEl.textContent = message || t('preview.errorDescDefault');
       }
       const titleEl = document.getElementById('error-title');
       if (titleEl) {
-        titleEl.textContent = fileName ? `「${fileName}」轉換失敗` : '文件轉換失敗';
+        titleEl.textContent = fileName
+          ? t('preview.errorTitleFile', { name: fileName })
+          : t('preview.errorTitleDefault');
       }
     } else {
       this.welcomeScreen.style.display = 'flex';
