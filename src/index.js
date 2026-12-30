@@ -6,7 +6,9 @@ import { ToastComponent } from './components/toast.component.js';
 import { PreviewComponent } from './components/preview.component.js';
 import { HistoryComponent } from './components/history.component.js';
 import { UploaderComponent } from './components/uploader.component.js';
+import { NotionFormComponent } from './components/notion-form.component.js';
 import { ConversionService } from './services/conversion.service.js';
+import { NotionService } from './services/notion.service.js';
 import { StorageService } from './services/storage.service.js';
 import { I18nService, t } from './i18n/i18n.service.js';
 
@@ -34,7 +36,11 @@ class App {
     });
 
     this.uploader = new UploaderComponent({
-      onFileSelected: (file) => this.handleConvert(file)
+      onFileSelected: (file) => this.handleConvert(() => ConversionService.convert(file), file.name)
+    });
+
+    this.notionForm = new NotionFormComponent({
+      onSubmit: (url, token) => this.handleConvert(() => new NotionService(token).convert(url), 'Notion')
     });
 
     // 訂閱語系切換事件以同步動態元件
@@ -44,11 +50,15 @@ class App {
     });
   }
 
-  async handleConvert(file) {
+  /**
+   * @param {() => Promise<Object>} convert 執行轉換並回傳結果
+   * @param {string} sourceName 轉換失敗時顯示的來源名稱
+   */
+  async handleConvert(convert, sourceName) {
     this.preview.showLoading();
 
     try {
-      const result = await ConversionService.convert(file);
+      const result = await convert();
 
       // 持久化儲存
       StorageService.add({
@@ -64,7 +74,7 @@ class App {
       this.toast.success(t('toast.convertSuccess', { count: result.images.length }));
     } catch (err) {
       console.error('文件轉換失敗：', err);
-      this.preview.showError(err.message, file?.name);
+      this.preview.showError(err.message, sourceName);
       this.toast.error(t('toast.convertError', { message: err.message }));
     }
   }

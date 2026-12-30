@@ -16,6 +16,12 @@ export const en = {
     privacyNote: '100% client-side parsing, files never leave your device',
     startConvert: 'Convert Now'
   },
+  notion: {
+    title: 'Notion URL',
+    tokenPlaceholder: 'Notion API token',
+    hint: 'The token is sent only to the official Notion API and is never stored.',
+    getToken: 'Get a token'
+  },
   history: {
     title: 'Conversion History',
     clearBtn: 'Clear',
@@ -71,10 +77,19 @@ export const en = {
     pdfInvalidHtml: 'The file content is an HTML webpage (possibly a cloud login or error page), not a standard PDF document.',
     pdfCorrupted: 'Missing standard %PDF header. The file may be corrupted or incompletely downloaded.',
     pdfPassword: 'This PDF file is password-protected. Encrypted PDF conversion is not currently supported.',
-    pdfStructureCorrupted: 'The PDF structure is corrupted or invalid and cannot be parsed.'
+    pdfStructureCorrupted: 'The PDF structure is corrupted or invalid and cannot be parsed.',
+    notionInvalidUrl: 'Unrecognized Notion page URL.',
+    notionTokenRequired: 'A Notion API token is required.',
+    notionUnauthorized: 'The Notion token is invalid or expired.',
+    notionForbidden: 'This token lacks permission to read content.',
+    notionNotFound: 'Page not found, or the token has no access. Add your connection from the page menu: "•••" → "Connections".',
+    notionNetwork: 'Cannot reach the Notion API. Check your network or proxy settings.',
+    notionApi: 'Notion API error ({status}): {message}'
   },
   parser: {
     missingImage: '🖼️ Missing Image: {name}',
-    tocDefaultTitle: 'Table of Contents'
+    tocDefaultTitle: 'Table of Contents',
+    untitled: 'Untitled',
+    unsupportedNotionBlock: 'Unsupported Notion block: {type}'
   }
 };

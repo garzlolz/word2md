@@ -136,6 +136,24 @@
           </div>
         </div>
 
+        <!-- Notion Card -->
+        <form class="glass-card notion-card" id="notion-form">
+          <div class="card-header">
+            <i data-lucide="globe"></i>
+            <h2 data-i18n="notion.title">Notion 網址</h2>
+          </div>
+          <input type="url" class="text-input" id="notion-url" required placeholder="https://app.notion.com/p/..." aria-label="Notion URL">
+          <input type="password" class="text-input" id="notion-token" required autocomplete="off" placeholder="API Token" aria-label="Notion API Token" data-i18n-placeholder="notion.tokenPlaceholder">
+          <p class="notion-hint">
+            <span data-i18n="notion.hint">Token 只會傳送至 Notion 官方 API，不會儲存。</span>
+            <a href="https://www.notion.so/developers/tokens" target="_blank" rel="noopener" data-i18n="notion.getToken">取得 Token</a>
+          </p>
+          <button type="submit" class="btn btn-primary" id="btn-notion-convert">
+            <span data-i18n="uploader.startConvert">開始轉換</span>
+            <i data-lucide="arrow-right"></i>
+          </button>
+        </form>
+
         <!-- History Card -->
         <div class="glass-card history-card">
           <div class="card-header history-header">

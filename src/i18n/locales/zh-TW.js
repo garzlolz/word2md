@@ -16,6 +16,12 @@ export const zhTW = {
     privacyNote: '純前端本機解析，檔案不經伺服器',
     startConvert: '開始轉換'
   },
+  notion: {
+    title: 'Notion 網址',
+    tokenPlaceholder: 'Notion API Token',
+    hint: 'Token 只會傳送至 Notion 官方 API，不會儲存。',
+    getToken: '取得 Token'
+  },
   history: {
     title: '轉換歷史記錄',
     clearBtn: '清空紀錄',
@@ -71,10 +77,19 @@ export const zhTW = {
     pdfInvalidHtml: '此檔案內容為 HTML 網頁（可能為雲端驗證頁或失敗頁面），並非標準 PDF 文件。',
     pdfCorrupted: '此檔案開頭缺少 PDF 標記 (%PDF)，可能已損毀或未完整下載。',
     pdfPassword: '此 PDF 檔案已設定密碼保護，目前暫不支援加密文件的轉換。',
-    pdfStructureCorrupted: 'PDF 檔案結構損壞或無效，無法順利解析。'
+    pdfStructureCorrupted: 'PDF 檔案結構損壞或無效，無法順利解析。',
+    notionInvalidUrl: '無法辨識的 Notion 頁面網址。',
+    notionTokenRequired: '請提供 Notion API Token。',
+    notionUnauthorized: 'Notion Token 無效或已過期。',
+    notionForbidden: '此 Token 沒有讀取內容的權限。',
+    notionNotFound: '找不到頁面，或此 Token 無權存取。請在頁面的「•••」→「Connections」加入你的 connection。',
+    notionNetwork: '無法連線至 Notion API，請檢查網路或代理設定。',
+    notionApi: 'Notion API 錯誤（{status}）：{message}'
   },
   parser: {
     missingImage: '🖼️ 缺漏圖片: {name}',
-    tocDefaultTitle: '目錄'
+    tocDefaultTitle: '目錄',
+    untitled: '未命名頁面',
+    unsupportedNotionBlock: '不支援的 Notion 區塊：{type}'
   }
 };
