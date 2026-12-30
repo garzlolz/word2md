@@ -80,7 +80,9 @@ export function convertTableNodeToGfm(tableNode, turndownInstance = null) {
           lis.forEach(li => {
             const text = li.textContent.trim();
             if (text) {
-              frag.appendChild(doc.createTextNode(`• ${text}`));
+              const checkbox = li.querySelector('input[type="checkbox"]');
+              const marker = checkbox ? (checkbox.hasAttribute('checked') ? '[x]' : '[ ]') : '•';
+              frag.appendChild(doc.createTextNode(`${marker} ${text}`));
               frag.appendChild(doc.createElement('br'));
             }
           });

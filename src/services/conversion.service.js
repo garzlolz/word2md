@@ -144,6 +144,7 @@ export class ConversionService {
     }
 
     const htmlContent = await mainHtmlEntry.async('string');
-    return parseHtmlContent(htmlContent, localImagesMap);
+    const basePath = mainHtmlEntry.name.split('/').slice(0, -1).join('/');
+    return parseHtmlContent(htmlContent, localImagesMap, { basePath });
   }
 }

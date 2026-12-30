@@ -4,6 +4,7 @@
 import { cleanNavigationNoise, preprocessNotionDom } from './notion-rules.js';
 import { convertTableNodeToGfm } from './table-converter.js';
 import { normalizeMarkdown } from '../../utils/format.util.js';
+import { safeDecodeUri } from '../../utils/dom.util.js';
 import { t } from '../../i18n/i18n.service.js';
 
 // Base64 Data URL 轉為 Blob 物件
@@ -69,11 +70,46 @@ export function createTurndownInstance(TurndownClass = null, gfmPlugin = null) {
   return service;
 }
 
+function normalizeImageSrc(src) {
+  return safeDecodeUri(src.split(/[?#]/)[0]).replace(/\\/g, '/');
+}
+
+function resolvePath(basePath, relativePath) {
+  const segments = relativePath.startsWith('/') ? [] : basePath.split('/').filter(Boolean);
+  for (const segment of relativePath.split('/')) {
+    if (segment === '..') segments.pop();
+    else if (segment && segment !== '.') segments.push(segment);
+  }
+  return segments.join('/');
+}
+
+/**
+ * 在 ZIP 圖片中尋找對應路徑：先比對完整路徑，再比對路徑結尾，最後才比對檔名
+ * @param {string} src 
+ * @param {Map<string, Blob>} imagesMap 
+ * @param {string} [basePath] HTML 檔所在目錄
+ * @returns {string|null}
+ */
+function findLocalImagePath(src, imagesMap, basePath = '') {
+  const cleanSrc = normalizeImageSrc(src);
+  const resolved = resolvePath(basePath, cleanSrc);
+  if (!resolved) return null;
+  if (imagesMap.has(resolved)) return resolved;
+
+  const suffix = `/${resolvePath('', cleanSrc)}`;
+  const baseName = `/${resolved.split('/').pop()}`;
+  const paths = [...imagesMap.keys()];
+  return paths.find(p => `/${p}`.endsWith(suffix))
+    || paths.find(p => `/${p}`.endsWith(baseName))
+    || null;
+}
+
 /**
  * 解析 HTML 字串並產生 Markdown 與抽取圖片列表
  * @param {string} htmlContent 
  * @param {Map<string, Blob>} [localImagesMap] 
  * @param {Object} [options] 
+ * @param {string} [options.basePath] HTML 檔在 ZIP 內的所在目錄
  * @returns {{markdown: string, images: Array<{fileName: string, blob: Blob, objectUrl?: string}>}}
  */
 export function parseHtmlContent(htmlContent, localImagesMap = new Map(), options = {}) {
@@ -88,7 +124,26 @@ export function parseHtmlContent(htmlContent, localImagesMap = new Map(), option
   preprocessNotionDom(doc);
 
   const extractedImages = [];
+  const localFileNames = new Map();
+  const usedNames = new Set();
   let imageCounter = 1;
+
+  // 不同資料夾可能有同名圖片，輸出時會攤平至 Pictures/，需避免互相覆蓋
+  const toUniqueName = name => {
+    const dot = name.lastIndexOf('.');
+    let unique = name;
+    for (let i = 2; usedNames.has(unique.toLowerCase()); i++) {
+      unique = `${name.slice(0, dot)}_${i}${name.slice(dot)}`;
+    }
+    usedNames.add(unique.toLowerCase());
+    return unique;
+  };
+
+  const addImage = (fileName, blob) => extractedImages.push({
+    fileName,
+    blob,
+    objectUrl: typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(blob) : ''
+  });
 
   // 2. 處理圖片：Base64 抽取與相對路徑正規化
   doc.querySelectorAll('img').forEach(img => {
@@ -105,14 +160,9 @@ export function parseHtmlContent(htmlContent, localImagesMap = new Map(), option
         if (extMatch && extMatch[1]) {
           ext = extMatch[1].toLowerCase().replace('jpeg', 'jpg');
         }
-        const fileName = `image_${imageCounter}.${ext}`;
         const blob = dataUrlToBlob(src);
-
-        extractedImages.push({
-          fileName,
-          blob,
-          objectUrl: typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(blob) : ''
-        });
+        const fileName = toUniqueName(`image_${imageCounter}.${ext}`);
+        addImage(fileName, blob);
 
         img.setAttribute('src', `Pictures/${fileName}`);
         imageCounter++;
@@ -122,36 +172,21 @@ export function parseHtmlContent(htmlContent, localImagesMap = new Map(), option
     } else if (src.startsWith('http://') || src.startsWith('https://')) {
       // 外部圖片維持原樣
     } else {
-      // 相對路徑圖片比對
-      let matchedBlob = null;
-      let matchedFileName = '';
-      const decodedSrc = decodeURIComponent(src).replace(/\\/g, '/');
-      const baseName = decodedSrc.split('/').pop();
+      const imagePath = findLocalImagePath(src, localImagesMap, options.basePath);
 
-      if (localImagesMap && localImagesMap.size > 0) {
-        for (const [pathKey, blob] of localImagesMap.entries()) {
-          const normalizedKey = pathKey.replace(/\\/g, '/');
-          if (normalizedKey.endsWith(decodedSrc) || normalizedKey.endsWith(baseName) || normalizedKey === decodedSrc) {
-            matchedBlob = blob;
-            matchedFileName = baseName;
-            break;
-          }
+      if (imagePath) {
+        if (!localFileNames.has(imagePath)) {
+          const fileName = toUniqueName(imagePath.split('/').pop());
+          localFileNames.set(imagePath, fileName);
+          addImage(fileName, localImagesMap.get(imagePath));
         }
-      }
-
-      if (matchedBlob) {
-        extractedImages.push({
-          fileName: matchedFileName,
-          blob: matchedBlob,
-          objectUrl: typeof URL !== 'undefined' && URL.createObjectURL ? URL.createObjectURL(matchedBlob) : ''
-        });
-        img.setAttribute('src', `Pictures/${matchedFileName}`);
+        img.setAttribute('src', `Pictures/${localFileNames.get(imagePath)}`);
       } else {
-        // 缺漏圖片標記
-        const missingText = `[${t('parser.missingImage', { name: alt || baseName })}](Pictures/${baseName})`;
-        const span = doc.createElement('span');
-        span.textContent = missingText;
-        img.replaceWith(span);
+        // 以連結節點標記缺漏圖片，避免 Turndown 跳脫 Markdown 語法
+        const link = doc.createElement('a');
+        link.setAttribute('href', `Pictures/${normalizeImageSrc(src).split('/').pop()}`);
+        link.textContent = t('parser.missingImage', { name: alt });
+        img.replaceWith(link);
       }
     }
   });

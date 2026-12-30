@@ -37,6 +37,50 @@ export function cleanNavigationNoise(markdownText) {
 }
 
 /**
+ * 將 Notion 的清單區塊轉為 ul/li，由 Turndown 產生清單語法
+ * @param {Document} doc 
+ */
+function convertNotionLists(doc) {
+  const blocks = Array.from(doc.querySelectorAll('div.notion-to_do-block, div.notion-bulleted_list-block'));
+  const converted = new Set();
+
+  // 由內而外處理，子清單才能保留在父項目內
+  for (const block of blocks.reverse()) {
+    const nestedLists = Array.from(block.querySelectorAll('ul')).filter(ul => converted.has(ul));
+    const topLists = nestedLists.filter(ul => !nestedLists.some(other => other !== ul && other.contains(ul)));
+    topLists.forEach(ul => ul.remove());
+
+    const textNode = block.querySelector('.notion-table-cell-text, [contenteditable]') || block;
+    const text = textNode.textContent.trim().replace(/^[\u2022\u25E6\u25AA\u25AB\s]+/, '');
+    if (!text && topLists.length === 0) continue;
+
+    const li = doc.createElement('li');
+    if (block.classList.contains('notion-to_do-block')) {
+      const checkbox = doc.createElement('input');
+      checkbox.setAttribute('type', 'checkbox');
+      if (block.querySelector('input[type="checkbox"]:checked, .checked')) {
+        checkbox.setAttribute('checked', '');
+      }
+      li.appendChild(checkbox);
+    }
+    li.appendChild(doc.createTextNode(text));
+    topLists.forEach(ul => li.appendChild(ul));
+
+    // 相鄰區塊合併為同一份清單（反向走訪，故併入後一份的開頭）
+    const next = block.nextElementSibling;
+    if (next && converted.has(next)) {
+      next.insertBefore(li, next.firstChild);
+      block.remove();
+    } else {
+      const ul = doc.createElement('ul');
+      ul.appendChild(li);
+      block.replaceWith(ul);
+      converted.add(ul);
+    }
+  }
+}
+
+/**
  * 預處理 Notion DOM：待辦清單 (To-do)、項目清單 (Bulleted)、表格
  * @param {Document} doc 
  */
@@ -44,32 +88,10 @@ export function preprocessNotionDom(doc) {
   // 1. 移除無用腳本與樣式
   doc.querySelectorAll('script, style, noscript, iframe').forEach(el => el.remove());
 
-  // 2. Notion 待辦清單 Checkbox 轉 GFM
-  doc.querySelectorAll('div.notion-to_do-block').forEach(block => {
-    const isChecked = block.querySelector('input[type="checkbox"]:checked') !== null ||
-                      block.querySelector('.checked') !== null;
-    const textNode = block.querySelector('.notion-table-cell-text, [contenteditable]') || block;
-    const text = textNode.textContent.trim();
-    if (text) {
-      const p = doc.createElement('p');
-      p.textContent = `${isChecked ? '- [x]' : '- [ ]'} ${text}`;
-      block.replaceWith(p);
-    }
-  });
+  // 2. Notion 待辦與項目符號區塊轉標準清單
+  convertNotionLists(doc);
 
-  // 3. Notion 項目符號清單轉標準無序清單
-  doc.querySelectorAll('div.notion-bulleted_list-block').forEach(block => {
-    const textNode = block.querySelector('.notion-table-cell-text, [contenteditable]') || block;
-    let text = textNode.textContent.trim();
-    text = text.replace(/^[\u2022\u25E6\u25AA\u25AB\s]+/, '').trim();
-    if (text) {
-      const p = doc.createElement('p');
-      p.textContent = `- ${text}`;
-      block.replaceWith(p);
-    }
-  });
-
-  // 4. 表格標題列正規化與單元格內容緊湊化
+  // 3. 表格標題列正規化與單元格內容緊湊化
   doc.querySelectorAll('table').forEach(table => {
     // 解套單元格內部的段落標籤，避免 Turndown 產生內部換行破壞 GFM 表格結構
     table.querySelectorAll('th, td').forEach(cell => {
