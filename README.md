@@ -16,7 +16,7 @@
 專案遵循 [goldbergyoni/nodebestpractices](https://github.com/goldbergyoni/nodebestpractices) 規範之清晰分層架構（Clean Code），採用 **原生 ES Modules (ESM) + CDN** 的零打包架構。
 
 > [!NOTE]
-> **隱私第一 (100% Client-Side)**：所有文件解析（DOCX、ODT、PDF、HTML、ZIP 網頁包）與圖片擷取均直接在使用者瀏覽器的本機記憶體完成，檔案完全不會上傳到任何伺服器。專案天然支援直接部署於 **GitHub Pages** 或各類靜態主機。
+> **隱私第一 (100% Client-Side)**：所有文件解析（DOCX、ODT、PDF、HTML、ZIP 網頁包）與圖片擷取均直接在使用者瀏覽器的本機記憶體完成，檔案完全不會上傳到任何伺服器。使用 Notion 網址時，瀏覽器只會連線至 Notion 官方 API 與其圖片網址，Token 不會儲存。專案天然支援直接部署於 **GitHub Pages** 或各類靜態主機。
 
 ---
 
@@ -38,6 +38,7 @@
   - **PDF 轉換**：使用 Mozilla PDF.js 進行幾何空間聚類與字級眾數推導，自動識別多級大綱標題、段落流與項目清單，並抽取內嵌影像。
   - **HTML 轉換**：整合 Turndown 與 GFM，處理 Notion 匯出格式、過濾雜訊標籤並擷取內嵌圖片。
   - **ZIP 網頁包解壓**：自動讀取 HTML 與圖片資料夾，將 Markdown 圖片路徑轉換為相對目錄。
+  - **Notion 網址**：貼上頁面網址與 API Token，經官方 API 轉換內文並下載圖片。
   - **缺漏圖片標記**：匯出若缺少圖片，會標記為 `[🖼️ 缺漏圖片: 名稱](Pictures/檔名)`，方便後續補齊。
 
 - **下載與儲存**:
@@ -58,6 +59,16 @@
 | **HTML** | `.html`, `.htm` | GFM 表格、清單、Notion 待辦清單 (`- [ ]`)、Base64 圖片擷取、清理非必要標籤 |
 | **ZIP 網頁包** | `.zip` | 包含主 HTML 與圖片資料夾的完整網頁封裝包，自動關聯圖片並轉為相對路徑 |
 
+### 使用 Notion 網址
+
+1. 在 [Notion Developer portal](https://www.notion.so/developers/tokens) 建立 Personal access token；或使用 internal connection 的 token，並在頁面的「•••」→「Connections」加入該 connection。
+2. 在網頁貼上網址與 Token，或使用 CLI（輸出至目前目錄）：
+   ```bash
+   NOTION_TOKEN=<token> node run-convert.js "https://app.notion.com/p/..."
+   ```
+
+子頁面與資料庫只會輸出連結。若 CLI 在公司代理環境出現憑證錯誤，請改用 `node --use-system-ca run-convert.js ...`。
+
 ---
 
 ## 技術棧 (Tech Stack)
@@ -68,7 +79,7 @@
   - [Mozilla PDF.js 3.11.174](https://github.com/mozilla/pdf.js)（純前端 PDF 座標聚類與文字/影像解析）
   - [Mammoth.js 1.8.0](https://github.com/mwilliamson/mammoth.js)（純前端 DOCX 語意解析）
   - [JSZip 3.10.1](https://stuk.github.io/jszip/)（純前端 ODT 解壓與記憶體 ZIP 封裝）
-  - [Turndown 7.2.0](https://github.com/mixmark-io/turndown) + [turndown-plugin-gfm](https://github.com/mixmark-io/turndown-plugin-gfm)（HTML 轉 Markdown）
+  - [Turndown 7.2.4](https://github.com/mixmark-io/turndown) + [turndown-plugin-gfm](https://github.com/mixmark-io/turndown-plugin-gfm)（HTML 轉 Markdown）
   - [Lucide Icons](https://lucide.dev/)（極簡現代圖標集）
 - **樣式系統**：Vanilla CSS3（HSL Design Tokens、自適應 Flexbox/Grid 佈局、Glassmorphism）
 - **資料儲存**：瀏覽器原生 `localStorage`（歷史紀錄）
@@ -106,6 +117,7 @@ word2md/
 │   │   └── toast.component.js      # 通知提示元件
 │   ├── services/                   # 服務層
 │   │   ├── conversion.service.js   # 轉換流程調度
+│   │   ├── notion.service.js       # Notion API 存取與圖片下載
 │   │   ├── storage.service.js      # 歷史紀錄本機儲存
 │   │   └── zip.service.js          # ZIP 解壓縮與打包服務
 │   ├── domain/                     # 核心轉換邏輯層（純邏輯）
@@ -113,6 +125,9 @@ word2md/
 │   │   │   └── docx-parser.js      # DOCX 語意轉換與圖片擷取
 │   │   ├── pdf/
 │   │   │   └── pdf-parser.js       # PDF 座標聚類、字級眾數推導與圖片擷取
+│   │   ├── notion/
+│   │   │   ├── notion-url.js       # Notion 網址解析
+│   │   │   └── notion-renderer.js  # Notion 區塊轉 Markdown
 │   │   ├── odt/
 │   │   │   ├── odt-parser.js       # ODT XML 節點解析與轉換
 │   │   │   └── odt-styles.js       # ODT 樣式與標題層級推導
@@ -124,10 +139,11 @@ word2md/
 │       ├── dom.util.js             # DOM 操作與檔名清理
 │       ├── format.util.js          # 檔案大小與時間格式化
 │       └── markdown-render.util.js # Markdown 轉 HTML 預覽渲染
-├── run-convert.js                  # CLI 轉換指令稿（支援 DOCX、ODT 與 PDF，共用 domain 邏輯）
+├── run-convert.js                  # CLI 轉換指令稿（支援 DOCX、ODT、PDF 與 Notion 網址，共用 domain 邏輯）
 ├── generate-test-docx.js           # 測試用 DOCX 檔案產生器
 ├── generate-test-odt.js            # 測試用 ODT 檔案產生器
 ├── generate-test-pdf.js            # 測試用 PDF 檔案產生器
+├── test/                           # 自動化測試（執行 npm test）
 ├── package.json                    # 專案設定檔
 └── README.md                       # 說明文件
 ```
