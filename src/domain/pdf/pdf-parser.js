@@ -250,6 +250,157 @@ async function resolveImageObject(page, imgName) {
 }
 
 /**
+ * 清理儲存格文字的贅餘空格並跳脫管道符號
+ * @param {string} str 
+ * @returns {string}
+ */
+function cleanCell(str) {
+  if (!str) return '';
+  return str
+    .replace(/''([^']+)''/g, '「$1」')
+    .replace(/'([^']+)'/g, '「$1」')
+    .replace(/(\d{4})\s*-\s*(\d{2})\s*-\s*(\d{2})/g, '$1-$2-$3')
+    .replace(/([\u4e00-\u9fa5A-Za-z0-9])\s*\/\s*([\u4e00-\u9fa5A-Za-z0-9])/g, '$1/$2')
+    .replace(/【\s+/g, '【').replace(/\s+】/g, '】')
+    .replace(/「\s+/g, '「').replace(/\s+」/g, '」')
+    .replace(/\(\s+/g, '(').replace(/\s+\)/g, ')')
+    .replace(/（\s+/g, '（').replace(/\s+）/g, '）')
+    .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2')
+    .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2')
+    .replace(/([\u4e00-\u9fa5])\s+([，。！？：；])/g, '$1$2')
+    .replace(/([，。！？：；])\s+([\u4e00-\u9fa5])/g, '$1$2')
+    .replace(/^[•●．・·]\s*/, '• ')
+    .replace(/<br>[•●．・·]\s*/g, '<br>• ')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
+
+const LIST_MARKER = /^(?:[•●．・·*–-]|[(（]?\d+[.)）、]|[①-⑩])$/;
+const MIN_TABLE_ROWS = 3;
+
+/**
+ * 依水平間隙將同一行的文字切成儲存格
+ * @param {Array} lineItems 
+ * @returns {Array<{x: number, right: number, text: string}>}
+ */
+function splitIntoCells(lineItems) {
+  const cells = [];
+  for (const it of [...lineItems].sort((a, b) => a.x - b.x)) {
+    const last = cells[cells.length - 1];
+    const gap = last ? it.x - last.right : Infinity;
+    if (gap > Math.max(8, it.fontSize)) {
+      cells.push({ x: it.x, right: it.x + it.width, text: it.str });
+    } else {
+      last.text += (gap > it.fontSize * 0.3 ? ' ' : '') + it.str;
+      last.right = Math.max(last.right, it.x + it.width);
+    }
+  }
+  return cells;
+}
+
+/**
+ * 將儲存格對應至水平範圍重疊的欄位；任一格無法唯一對應時回傳 null
+ * @param {Array} cells 
+ * @param {Array<{x: number, right: number}>} cols 
+ * @returns {number[]|null}
+ */
+function matchColumns(cells, cols) {
+  const indexes = [];
+  for (const cell of cells) {
+    const hits = cols.flatMap((col, idx) => (cell.x <= col.right && cell.right >= col.x ? [idx] : []));
+    if (hits.length !== 1 || indexes.includes(hits[0])) return null;
+    indexes.push(hits[0]);
+  }
+  return indexes;
+}
+
+/**
+ * 排除同樣具有對齊特徵的雙欄內文、清單與目錄
+ */
+function looksLikeTable(rows, cols) {
+  if (rows.length < MIN_TABLE_ROWS) return false;
+  if (rows.some(r => r.some(text => /[.．·…]{3,}/.test(text)))) return false;
+  if (rows.filter(r => LIST_MARKER.test(r[0].trim())).length > 1 && cols.length === 2) return false;
+
+  // 內文欄會填滿欄寬，表格欄則通常留有空白
+  const fillRatios = cols.slice(0, -1).map((col, idx) => (col.right - col.x) / (cols[idx + 1].x - col.x));
+  return fillRatios.reduce((sum, ratio) => sum + ratio, 0) / fillRatios.length < 0.85;
+}
+
+/**
+ * 依欄位對齊關係識別表格，不依賴特定欄名
+ * @param {Map<number, Array>} lineMap Y 座標對應的文字 items
+ * @param {number[]} sortedYs 由上而下的 Y 座標
+ * @param {Array<{startY: number, endY: number}>} knownTables 已識別的表格範圍
+ * @returns {Array<{ startY: number, endY: number, markdown: string }>}
+ */
+function detectAlignedTables(lineMap, sortedYs, knownTables) {
+  const tables = [];
+  const lines = sortedYs
+    .filter(y => !knownTables.some(table => y <= table.startY + 4 && y >= table.endY - 4))
+    .map(y => ({ y, fontSize: lineMap.get(y)[0].fontSize, cells: splitIntoCells(lineMap.get(y)) }));
+
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].cells.length < 2) continue;
+
+    const cols = lines[i].cells.map(({ x, right }) => ({ x, right }));
+    const rows = [lines[i].cells.map(cell => cell.text)];
+    let last = i;
+
+    for (let k = i + 1; k < lines.length; k++) {
+      const { y, fontSize, cells } = lines[k];
+      if (lines[last].y - y > fontSize * 4) break;
+
+      const indexes = matchColumns(cells, cols);
+      if (!indexes) break;
+
+      const startsNewRow = indexes[0] === 0;
+      // 僅有首欄文字時無法與表格後的段落區分，視為表格結束
+      if (startsNewRow && cells.length === 1) break;
+
+      if (startsNewRow) rows.push(Array(cols.length).fill(''));
+      const row = rows[rows.length - 1];
+      cells.forEach((cell, c) => {
+        const idx = indexes[c];
+        row[idx] = row[idx] ? `${row[idx]}<br>${cell.text}` : cell.text;
+        cols[idx].x = Math.min(cols[idx].x, cell.x);
+        cols[idx].right = Math.max(cols[idx].right, cell.right);
+      });
+      last = k;
+    }
+
+    if (!looksLikeTable(rows, cols)) continue;
+
+    const toMarkdownRow = row => `| ${row.map(cleanCell).join(' | ')} |`;
+    tables.push({
+      startY: lines[i].y,
+      endY: lines[last].y,
+      markdown: [toMarkdownRow(rows[0]), toMarkdownRow(cols.map(() => ':---')), ...rows.slice(1).map(toMarkdownRow)].join('\n')
+    });
+    i = last;
+  }
+
+  return tables;
+}
+
+/**
+ * 判斷編號行是否為清單項目：與相鄰行連號，或以句中/句末標點結尾
+ * @param {Array<{text: string}>} lines 
+ * @param {number} index 
+ * @returns {boolean}
+ */
+function isNumberedListItem(lines, index) {
+  const numberOf = line => {
+    const match = line?.text.match(/^(\d+)[.)](?!\d)/);
+    return match ? Number(match[1]) : NaN;
+  };
+  const current = numberOf(lines[index]);
+  return numberOf(lines[index - 1]) === current - 1
+    || numberOf(lines[index + 1]) === current + 1
+    || /[。；，;,]$/.test(lines[index].text);
+}
+
+/**
  * 空間網格表格識別與 Markdown 表格重構引擎
  * @param {Array} items 本頁已過濾的文字 items
  * @param {number} bodyFontSize 基準字級
@@ -387,27 +538,6 @@ function detectAndBuildTables(items, bodyFontSize) {
       }
 
       if (rows.length > 0) {
-        const cleanCell = (str) => {
-          if (!str) return '';
-          return str
-            .replace(/''([^']+)''/g, '「$1」')
-            .replace(/'([^']+)'/g, '「$1」')
-            .replace(/(\d{4})\s*-\s*(\d{2})\s*-\s*(\d{2})/g, '$1-$2-$3')
-            .replace(/([\u4e00-\u9fa5A-Za-z0-9])\s*\/\s*([\u4e00-\u9fa5A-Za-z0-9])/g, '$1/$2')
-            .replace(/【\s+/g, '【').replace(/\s+】/g, '】')
-            .replace(/「\s+/g, '「').replace(/\s+」/g, '」')
-            .replace(/\(\s+/g, '(').replace(/\s+\)/g, ')')
-            .replace(/（\s+/g, '（').replace(/\s+）/g, '）')
-            .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2')
-            .replace(/([\u4e00-\u9fa5])\s+([\u4e00-\u9fa5])/g, '$1$2')
-            .replace(/([\u4e00-\u9fa5])\s+([，。！？：；])/g, '$1$2')
-            .replace(/([，。！？：；])\s+([\u4e00-\u9fa5])/g, '$1$2')
-            .replace(/^[•●．・·]\s*/, '• ')
-            .replace(/<br>[•●．・·]\s*/g, '<br>• ')
-            .replace(/\|/g, '\\|')
-            .trim();
-        };
-
         const headers = headerCols.map(h => cleanCell(h.name));
         const headerMd = '| ' + headers.join(' | ') + ' |';
         const sepMd = '| ' + headers.map(() => ':---').join(' | ') + ' |';
@@ -423,7 +553,7 @@ function detectAndBuildTables(items, bodyFontSize) {
     }
   }
 
-  return detectedTables;
+  return [...detectedTables, ...detectAlignedTables(lineMap, sortedYs, detectedTables)];
 }
 
 /**
@@ -739,7 +869,8 @@ export async function parsePdf(arrayBuffer, options = {}) {
         headingPrefix = '## ';
       }
       // 主數字標題：1. 2. 3. (Level 3)
-      else if (/^\d+\.\s*[\u4e00-\u9fa5A-Za-z].*$/.test(text) && text.length < 50) {
+      else if (/^\d+\.\s*[\u4e00-\u9fa5A-Za-z].*$/.test(text) && text.length < 50
+        && (line.fontSize >= bodyFontSize * 1.05 || !isNumberedListItem(renderedLines, l))) {
         isHeading = true;
         headingPrefix = '### ';
         headingText = text.replace(/^(\d+\.)\s*/, '$1 ');
@@ -794,8 +925,8 @@ export async function parsePdf(arrayBuffer, options = {}) {
           listFormatted = `  - ${m[1]} ${m[2]}`;
         }
         // 標準單層數字清單：1. 2.
-        else if (/^(\d+)[\.\)]\s+(.*)$/.test(text)) {
-          const m = text.match(/^(\d+)[\.\)]\s+(.*)$/);
+        else if (/^(\d+)[\.\)](?:\s+|(?=[\u4e00-\u9fa5]))(.*)$/.test(text)) {
+          const m = text.match(/^(\d+)[\.\)](?:\s+|(?=[\u4e00-\u9fa5]))(.*)$/);
           isList = true;
           listFormatted = `${m[1]}. ${m[2]}`;
         }
