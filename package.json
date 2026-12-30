@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npx serve .",
     "start": "npx serve .",
+    "test": "node --test",
     "convert": "node run-convert.js",
     "gen-test": "node generate-test-odt.js",
     "gen-docx": "node generate-test-docx.js",

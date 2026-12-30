@@ -2,8 +2,21 @@
  * markdown-render.util.js - 前端 Markdown 預覽渲染引擎
  * 支援 GFM 表格水平滾動容器、Task List、樣式渲染與圖片對照
  */
-import { escapeHtml } from './dom.util.js';
+import { escapeHtml, safeDecodeUri } from './dom.util.js';
 import { t } from '../i18n/i18n.service.js';
+
+const SAFE_URL_SCHEMES = new Set(['http', 'https', 'mailto', 'tel']);
+
+/**
+ * 僅允許白名單協定、相對路徑與錨點
+ * @param {string} url 
+ * @returns {boolean}
+ */
+function isSafeUrl(url) {
+  // 瀏覽器解析協定時會忽略空白與控制字元
+  const scheme = url.replace(/[\u0000-\u0020]/g, '').match(/^([^/?#]*?):/);
+  return !scheme || SAFE_URL_SCHEMES.has(scheme[1].toLowerCase());
+}
 
 export function renderMarkdownPreview(markdown, images = []) {
   if (!markdown) return '';
@@ -13,8 +26,10 @@ export function renderMarkdownPreview(markdown, images = []) {
   images.forEach(img => {
     if (img.fileName && (img.objectUrl || img.dataUrl)) {
       const url = img.objectUrl || img.dataUrl;
-      imageMap.set(img.fileName, url);
-      imageMap.set(`Pictures/${img.fileName}`, url);
+      // 查找時的路徑已經過 HTML 跳脫
+      const key = escapeHtml(img.fileName);
+      imageMap.set(key, url);
+      imageMap.set(`Pictures/${key}`, url);
     }
   });
 
@@ -26,36 +41,55 @@ export function renderMarkdownPreview(markdown, images = []) {
   let tableRows = [];
 
   function parseInline(text) {
-    return escapeHtml(text)
+    // 已產生的 HTML 先以占位符保存，避免後續規則改寫其屬性而造成注入
+    const stashed = [];
+    const stash = html => `\u0000${stashed.push(html) - 1}\u0000`;
+    const restore = str => {
+      let out = str;
+      while (out.includes('\u0000')) {
+        out = out.replace(/\u0000(\d+)\u0000/g, (_, idx) => stashed[idx]);
+      }
+      return out;
+    };
+    // 輸入已跳脫過，僅需處理還原後可能帶入的標籤字元
+    const toAttr = str => restore(str).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    const html = escapeHtml(text.replace(/\u0000/g, ''))
+      .replace(/`([^`]+)`/g, (_, code) => stash(`<code>${code}</code>`))
+      // Markdown 反斜線跳脫字元
+      .replace(/\\(&(?:amp|lt|gt|quot|#39);|[!-/:-@[-`{-~])/g, (_, char) => stash(char))
       // 復原安全的 HTML 標籤 (包含單元格換行與樣式)
       .replace(/&lt;br\s*\/?&gt;/gi, '<br>')
       .replace(/&lt;u&gt;(.*?)&lt;\/u&gt;/g, '<u>$1</u>')
-      .replace(/&lt;span style="(.*?)"&gt;(.*?)&lt;\/span&gt;/g, '<span style="$1">$2</span>')
-      // 缺漏圖片標記高亮 (相容中英文標記)
-      .replace(/\[🖼️ (?:缺漏圖片|Missing Image): (.*?)\]\((.*?)\)/g, (_, name, path) => `<span class="missing-image-badge" title="${path}">${t('preview.missingImageBadge', { name })}</span>`)
+      .replace(/&lt;span style=&quot;color:\s*(#[0-9a-f]{3,8}|[a-z]+)\s*;?&quot;&gt;(.*?)&lt;\/span&gt;/gi,
+        (_, color, content) => `${stash(`<span style="color:${color}">`)}${content}</span>`)
       // Markdown 圖片解析
-      .replace(/!\[(.*?)\]\((.*?)\)/g, (match, alt, src) => {
-        const trimmedSrc = src.trim();
-        if (trimmedSrc.startsWith('data:image/')) {
-          return `<div class="preview-image-wrapper"><img src="${trimmedSrc}" alt="${alt}" loading="lazy"><span class="preview-image-caption">${alt || 'image'}</span></div>`;
+      .replace(/!\[(.*?)\]\((.*?)\)/g, (_, alt, rawSrc) => {
+        const src = restore(rawSrc).trim();
+        const fileName = src.split('/').pop();
+        const imageUrl = src.startsWith('data:image/')
+          ? src
+          : [src, safeDecodeUri(src), fileName, safeDecodeUri(fileName)].map(key => imageMap.get(key)).find(Boolean);
+        if (imageUrl) {
+          const caption = alt || (src.startsWith('data:image/') ? 'image' : fileName);
+          return stash(`<div class="preview-image-wrapper"><img src="${toAttr(imageUrl)}" alt="${toAttr(alt)}" loading="lazy"><span class="preview-image-caption">${caption}</span></div>`);
         }
-        let decodedSrc = trimmedSrc;
-        try {
-          decodedSrc = decodeURIComponent(trimmedSrc);
-        } catch (_) {}
-        const fileName = decodedSrc.split('/').pop();
-        const objectUrl = imageMap.get(trimmedSrc) || imageMap.get(decodedSrc) || imageMap.get(fileName);
-        if (objectUrl) {
-          return `<div class="preview-image-wrapper"><img src="${objectUrl}" alt="${alt}" loading="lazy"><span class="preview-image-caption">${alt || fileName}</span></div>`;
-        }
-        return `<span class="missing-image-badge" title="${src}">${t('preview.imageBadge', { name: alt || src })}</span>`;
+        return stash(`<span class="missing-image-badge" title="${toAttr(src)}">${t('preview.imageBadge', { name: alt || src })}</span>`);
       })
-      // 粗體 / 斜體 / 刪除線 / 程式碼 / 連結
+      // 缺漏圖片標記高亮 (相容中英文標記)
+      .replace(/\[🖼️ (?:缺漏圖片|Missing Image): (.*?)\]\((.*?)\)/g, (_, name, path) =>
+        stash(`<span class="missing-image-badge" title="${toAttr(path)}">${t('preview.missingImageBadge', { name })}</span>`))
+      .replace(/\[(.*?)\]\((.*?)\)/g, (_, label, rawHref) => {
+        const href = toAttr(rawHref).trim();
+        if (!isSafeUrl(href)) return label;
+        return `${stash(`<a href="${href}" target="_blank" rel="noopener">`)}${label}</a>`;
+      })
+      // 粗體 / 斜體 / 刪除線
       .replace(/(\*\*|__)(.*?)\1/g, '<strong>$2</strong>')
       .replace(/(\*|_)(.*?)\1/g, '<em>$2</em>')
-      .replace(/~~(.*?)~~/g, '<del>$1</del>')
-      .replace(/`([^`]+)`/g, '<code>$1</code>')
-      .replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+      .replace(/~~(.*?)~~/g, '<del>$1</del>');
+
+    return restore(html);
   }
 
   let tableAligns = [];
@@ -142,9 +176,9 @@ export function renderMarkdownPreview(markdown, images = []) {
     }
 
     // 表格列
-    if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+    if (/^\|.*(?<!\\)\|$/.test(trimmed)) {
       if (inQuote) htmlOut.push(flushQuote());
-      const cells = line.split('|').slice(1, -1).map(c => c.trim());
+      const cells = trimmed.split(/(?<!\\)\|/).slice(1, -1).map(c => c.trim().replace(/\\\|/g, '|'));
       if (cells.every(c => /^:?-+:?$/.test(c))) {
         // 解析各欄對齊方式
         tableAligns = cells.map(c => {

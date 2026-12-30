@@ -2,6 +2,7 @@
  * format.util.js - 格式化共用工具純函數
  */
 import { I18nService } from '../i18n/i18n.service.js';
+import { safeDecodeUri } from './dom.util.js';
 
 /**
  * 將 byte 轉為易讀的人類可讀格式 (KB, MB, GB)
@@ -219,10 +220,7 @@ export async function embedImagesAsBase64(markdown, images = []) {
     const trimmedSrc = src.trim();
     if (trimmedSrc.startsWith('data:image/')) return match;
 
-    let decodedSrc = trimmedSrc;
-    try {
-      decodedSrc = decodeURIComponent(trimmedSrc);
-    } catch (_) {}
+    const decodedSrc = safeDecodeUri(trimmedSrc);
 
     const fileName = decodedSrc.split('/').pop();
     const dataUrl = dataUrlMap.get(trimmedSrc) || dataUrlMap.get(decodedSrc) || dataUrlMap.get(fileName);

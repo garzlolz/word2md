@@ -2,6 +2,7 @@
  * history.component.js - 轉換歷程列表與管理元件
  */
 import { StorageService } from '../services/storage.service.js';
+import { escapeHtml } from '../utils/dom.util.js';
 import { t } from '../i18n/i18n.service.js';
 
 export class HistoryComponent {
@@ -48,7 +49,7 @@ export class HistoryComponent {
           <i data-lucide="file-text"></i>
         </div>
         <div class="history-item-info">
-          <div class="history-item-name" title="${item.fileName}">${item.fileName}</div>
+          <div class="history-item-name" title="${escapeHtml(item.fileName)}">${escapeHtml(item.fileName)}</div>
           <div class="history-item-meta">${item.timestamp} · ${t('history.imageCountMeta', { count: item.imageCount || 0 })}</div>
         </div>
       </div>

@@ -34,5 +34,20 @@ export function escapeHtml(text) {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * 解碼 URI，遇到不合法的 % 序列時回傳原字串
+ * @param {string} text 
+ * @returns {string}
+ */
+export function safeDecodeUri(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch (_) {
+    return text;
+  }
 }
